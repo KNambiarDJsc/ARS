@@ -1,0 +1,4060 @@
+============================================================
+TARGET ARCHITECTURE
+============================================================
+
+ARIP is organized into five tightly controlled layers:
+
+1. CONTROL PLANE
+2. CANONICAL LOCAL DATA PLANE
+3. PARALLEL RETRIEVAL FABRIC
+4. EVIDENCE / POLICY PLANE
+5. GROUNDED GENERATION PLANE
+
+
+                         USER / API / WORKFLOW
+                                  │
+                                  ▼
+                    ┌───────────────────────────┐
+                    │ API GATEWAY               │
+                    │ Tenant Auth               │
+                    │ Rate Limits               │
+                    │ Request Validation        │
+                    └─────────────┬─────────────┘
+                                  │
+                                  ▼
+                    ┌───────────────────────────┐
+                    │ QUERY NORMALIZER          │
+                    │ + RISK CLASSIFIER         │
+                    │                           │
+                    │ intent                    │
+                    │ entities                  │
+                    │ temporal constraints      │
+                    │ complexity                │
+                    │ risk level                │
+                    └─────────────┬─────────────┘
+                                  │
+                                  ▼
+                    ┌───────────────────────────┐
+                    │ ANSWER CONTRACT           │
+                    │                           │
+                    │ evidence requirements     │
+                    │ citation requirements     │
+                    │ confidence threshold      │
+                    │ latency budget            │
+                    │ action budget             │
+                    │ temporal requirements     │
+                    └─────────────┬─────────────┘
+                                  │
+                                  ▼
+              ┌───────────────────┼───────────────────┐
+              │                   │                   │
+              ▼                   ▼                   ▼
+   ┌──────────────────┐ ┌──────────────────┐ ┌──────────────────┐
+   │ FAST PATH        │ │ ADAPTIVE         │ │ DEEP REASONING  │
+   │ CONTROLLER       │ │ RETRIEVAL        │ │ CONTROLLER       │
+   │                  │ │ CONTROLLER       │ │                  │
+   │ simple factual   │ │ dynamic strategy │ │ multi-hop        │
+   │ low-risk queries │ │ selection        │ │ conflicts        │
+   │ minimal latency  │ │ evidence delta   │ │ temporal         │
+   └────────┬─────────┘ └────────┬─────────┘ └────────┬─────────┘
+            │                    │                    │
+            └────────────────────┼────────────────────┘
+                                 │
+                                 ▼
+
+================================================================
+                    PARALLEL RETRIEVAL FABRIC
+================================================================
+
+        ┌──────────────────────────────────────────────────────┐
+        │                                                      │
+        │   ┌──────────────┐       ┌──────────────┐            │
+        │   │ BM25 /       │       │ Dense ANN    │            │
+        │   │ Sparse       │       │ Qdrant       │            │
+        │   └──────┬───────┘       └──────┬───────┘            │
+        │          │                      │                    │
+        │          │                      │                    │
+        │   ┌──────▼───────┐       ┌──────▼───────┐            │
+        │   │ Temporal     │       │ SQL /        │            │
+        │   │ Index        │       │ PostgreSQL   │            │
+        │   └──────┬───────┘       └──────┬───────┘            │
+        │          │                      │                    │
+        │          │                      │                    │
+        │   ┌──────▼───────┐       ┌──────▼───────┐            │
+        │   │ Graph        │       │ Markdown /   │            │
+        │   │ Projection   │       │ Wiki         │            │
+        │   └──────┬───────┘       └──────┬───────┘            │
+        │          │                      │                    │
+        │          └──────────┬───────────┘                    │
+        │                     │                                │
+        └─────────────────────┼────────────────────────────────┘
+                              │
+                              ▼
+                   ┌───────────────────────┐
+                   │ CANDIDATE FUSION      │
+                   │                       │
+                   │ RRF / weighted fusion │
+                   │ deduplication         │
+                   │ metadata filtering    │
+                   └───────────┬───────────┘
+                               │
+                               ▼
+                   ┌───────────────────────┐
+                   │ LATE INTERACTION /    │
+                   │ RERANKER              │
+                   │                       │
+                   │ candidate → relevance │
+                   └───────────┬───────────┘
+                               │
+                               ▼
+                   ┌───────────────────────┐
+                   │ CONTEXT OPTIMIZER     │
+                   │                       │
+                   │ parent expansion      │
+                   │ claim grouping        │
+                   │ deduplication         │
+                   │ token budgeting       │
+                   └───────────┬───────────┘
+                               │
+                               ▼
+
+================================================================
+                      EVIDENCE LEDGER
+================================================================
+
+                   ┌──────────────────────────┐
+                   │ EVIDENCE LEDGER          │
+                   │                          │
+                   │ EvidenceItem             │
+                   │ Claims                   │
+                   │ Entities                 │
+                   │ Relationships            │
+                   │ Sources                  │
+                   │ Contradictions            │
+                   │ Temporal validity        │
+                   │ Provenance               │
+                   │ Retrieval scores         │
+                   │ Evidence history         │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │ EVIDENCE-DELTA ENGINE    │
+                   │                          │
+                   │ new claims               │
+                   │ new entities             │
+                   │ new relationships        │
+                   │ new sources              │
+                   │ contradiction resolution│
+                   │ uncertainty reduction    │
+                   │ redundancy               │
+                   └────────────┬─────────────┘
+                                │
+                                │
+                    ┌───────────▼───────────┐
+                    │ DETERMINISTIC         │
+                    │ EVIDENCE VERIFIER      │
+                    │                        │
+                    │ sufficient?            │
+                    │ supported?             │
+                    │ citations valid?       │
+                    │ temporal valid?        │
+                    │ conflicts resolved?    │
+                    └───────────┬────────────┘
+                                │
+                 ┌──────────────┼───────────────┐
+                 │              │               │
+              PASS           RECOVER          FAIL
+                 │              │               │
+                 │              ▼               │
+                 │     ADAPTIVE CONTROLLER      │
+                 │              │               │
+                 │     choose next retrieval   │
+                 │              │               │
+                 │              └───────┐       │
+                 │                      │       │
+                 │                      ▼       │
+                 │              RETRIEVAL FABRIC│
+                 │                              │
+                 └──────────────┬───────────────┘
+                                │
+                                ▼
+
+================================================================
+                    POLICY / ACTION PLANE
+================================================================
+
+                   ┌──────────────────────────┐
+                   │ POLICY / PERMISSION      │
+                   │ ENGINE                   │
+                   │                          │
+                   │ tenant permissions      │
+                   │ retrieval scope          │
+                   │ data permissions         │
+                   │ temporal scope           │
+                   │ risk policy              │
+                   │ budget                   │
+                   │ action limits            │
+                   │ tool permissions         │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │ ACTION GATE              │
+                   │                          │
+                   │ ALLOW                    │
+                   │ REJECT                   │
+                   │ STOP                     │
+                   │ ESCALATE                 │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+
+================================================================
+                     GROUNDED GENERATION
+================================================================
+
+                   ┌──────────────────────────┐
+                   │ GROUNDED GENERATOR       │
+                   │                          │
+                   │ EvidencePacket only      │
+                   │ No raw corpus access     │
+                   │ Citation constrained     │
+                   │ Uncertainty aware        │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │ ANSWER                  │
+                   │                          │
+                   │ + Citations              │
+                   │ + Confidence             │
+                   │ + Evidence               │
+                   │ + Trace ID               │
+                   │ + Uncertainty            │
+                   └──────────────────────────┘
+
+
+================================================================
+                  CANONICAL LOCAL DATA PLANE
+================================================================
+
+All components above operate against a canonical local data plane.
+
+                 ┌──────────────────────────────────────┐
+                 │ CANONICAL LOCAL DATA PLANE           │
+                 │                                      │
+                 │ ┌──────────────┐  ┌───────────────┐ │
+                 │ │ Qdrant       │  │ PostgreSQL /  │ │
+                 │ │ Dense Index  │  │ SQLite        │ │
+                 │ └──────────────┘  │ Canonical     │ │
+                 │                   │ Store         │ │
+                 │ ┌──────────────┐  └───────────────┘ │
+                 │ │ Local KV /   │                    │
+                 │ │ Prefix Cache │  ┌───────────────┐ │
+                 │ └──────────────┘  │ Trace +       │ │
+                 │                   │ Metrics Store │ │
+                 │ ┌──────────────┐  └───────────────┘ │
+                 │ │ Content-     │                    │
+                 │ │ Addressed    │                    │
+                 │ │ Files        │                    │
+                 │ └──────────────┘                    │
+                 └──────────────────────────────────────┘
+
+
+================================================================
+                     KNOWLEDGE CONSTRUCTION
+================================================================
+
+Raw Documents
+     │
+     ▼
+Document Parser / Docling
+     │
+     ▼
+Structured Document
+     │
+     ├───────────────► Content-Addressed Files
+     │
+     ▼
+Chunking
+     │
+     ▼
+Metadata + Provenance
+     │
+     ├───────────────► PostgreSQL / SQLite
+     │
+     ├───────────────► Qdrant
+     │
+     ├───────────────► Sparse Index
+     │
+     ├───────────────► Temporal Index
+     │
+     ├───────────────► Graph Projection
+     │
+     └───────────────► Markdown / Wiki Projection
+                              │
+                              ▼
+                         Knowledge Layer
+
+
+================================================================
+                       CONTROL LOOP
+================================================================
+
+The central adaptive loop is:
+
+QUERY
+  ↓
+NORMALIZE
+  ↓
+RISK CLASSIFY
+  ↓
+ANSWER CONTRACT
+  ↓
+SELECT CONTROLLER
+  ↓
+PROPOSE RETRIEVAL ACTION
+  ↓
+POLICY / PERMISSION CHECK
+  ↓
+ACTION GATE
+  ↓
+PARALLEL RETRIEVAL
+  ↓
+FUSION
+  ↓
+RERANK
+  ↓
+CONTEXT OPTIMIZATION
+  ↓
+EVIDENCE LEDGER
+  ↓
+EVIDENCE DELTA
+  ↓
+DETERMINISTIC VERIFIER
+  │
+  ├── SUFFICIENT ───────────────► GROUNDED GENERATOR
+  │
+  └── INSUFFICIENT
+           ↓
+       ADAPTIVE CONTROLLER
+           ↓
+       NEXT BEST ACTION
+           ↓
+       POLICY / ACTION GATE
+           ↓
+       RETRIEVAL FABRIC
+
+
+============================================================
+CONTROLLER SELECTION
+============================================================
+
+The system must NOT always invoke the full adaptive agent.
+
+Query Normalizer + Risk Classifier determines the execution path.
+
+FAST PATH:
+
+For:
+- simple factual queries
+- low-risk queries
+- high-confidence exact matches
+- low complexity
+
+Flow:
+
+QUERY
+ ↓
+FAST PATH CONTROLLER
+ ↓
+BM25 / Dense
+ ↓
+Reranker
+ ↓
+Evidence Ledger
+ ↓
+Verifier
+ ↓
+Generator
+
+
+ADAPTIVE PATH:
+
+For:
+- ambiguous queries
+- semantic queries
+- moderate complexity
+- uncertain evidence
+
+Flow:
+
+QUERY
+ ↓
+ADAPTIVE CONTROLLER
+ ↓
+Strategy selection
+ ↓
+Policy Gate
+ ↓
+Parallel Retrieval
+ ↓
+Evidence Delta
+ ↓
+Continue / Stop
+
+
+DEEP REASONING PATH:
+
+For:
+- multi-hop questions
+- temporal reasoning
+- conflicting sources
+- entity relationship questions
+- high-risk queries
+- insufficient initial evidence
+
+Flow:
+
+QUERY
+ ↓
+DEEP REASONING CONTROLLER
+ ↓
+Query decomposition
+ ↓
+Multiple retrieval actions
+ ↓
+Graph / Temporal / SQL / Dense / Sparse
+ ↓
+Evidence Ledger
+ ↓
+Conflict analysis
+ ↓
+Verification
+ ↓
+Recovery if necessary
+ ↓
+Grounded Generation
+
+
+============================================================
+IMPORTANT CONTROL-PLANE RULE
+============================================================
+
+The controllers DO NOT directly execute retrieval tools.
+
+Correct architecture:
+
+Controller
+     ↓
+proposed RetrievalAction
+     ↓
+Policy / Permission Engine
+     ↓
+Action Gate
+     ↓
+Retrieval Fabric
+     ↓
+Evidence Ledger
+
+Never:
+
+Controller
+     ↓
+Tool
+     ↓
+Tool
+     ↓
+Tool
+
+The controller is allowed to reason about what should happen.
+
+The policy layer decides what is permitted.
+
+The Action Gate is the only component allowed to authorize execution.
+
+
+============================================================
+IMPORTANT EVIDENCE-PLANE RULE
+============================================================
+
+The Evidence Ledger is the central source of truth for retrieval state.
+
+Do not let the controller maintain hidden evidence state.
+
+Every retrieval action must append/update:
+
+- retrieved sources
+- chunks
+- claims
+- entities
+- relationships
+- conflicts
+- scores
+- provenance
+- temporal validity
+- evidence delta
+- policy decision
+- action cost
+- latency
+
+Therefore the system can reconstruct the entire retrieval trajectory after execution.
+
+
+============================================================
+IMPORTANT GENERATION RULE
+============================================================
+
+The Grounded Generator must never retrieve from the corpus directly.
+
+It receives only:
+
+EvidencePacket
++
+AnswerContract
++
+VerificationResult
+
+The generator cannot:
+
+- search Qdrant
+- execute SQL
+- access files
+- invoke retrieval tools
+- change policy
+- change permissions
+
+This creates a hard boundary:
+
+RETRIEVAL / REASONING
+        ↓
+EVIDENCE
+        ↓
+VERIFICATION
+        ↓
+GENERATION
+
+
+============================================================
+CANONICAL ARCHITECTURAL BOUNDARIES
+============================================================
+
+BOUNDARY 1:
+External world
+        ↓
+API Gateway
+
+
+BOUNDARY 2:
+User request
+        ↓
+Query Normalizer / Risk Classifier
+
+
+BOUNDARY 3:
+Reasoning
+        ↓
+Policy / Permission Engine
+
+
+BOUNDARY 4:
+Authorized action
+        ↓
+Retrieval Fabric
+
+
+BOUNDARY 5:
+Retrieved information
+        ↓
+Evidence Ledger
+
+
+BOUNDARY 6:
+Evidence
+        ↓
+Deterministic Evidence Verifier
+
+
+BOUNDARY 7:
+Verified evidence
+        ↓
+Grounded Generator
+
+
+BOUNDARY 8:
+Final response
+        ↓
+Answer + Citations + Confidence + Trace
+
+
+============================================================
+DESIGN GOAL
+============================================================
+
+The final architecture should behave like:
+
+              ┌───────────────────────┐
+              │      INTELLIGENCE     │
+              │       CONTROL         │
+              └───────────┬───────────┘
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │       POLICY          │
+              │      CONTROL          │
+              └───────────┬───────────┘
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │      RETRIEVAL        │
+              │       FABRIC          │
+              └───────────┬───────────┘
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │       EVIDENCE        │
+              │       LEDGER          │
+              └───────────┬───────────┘
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │     DETERMINISTIC     │
+              │      VERIFIER         │
+              └───────────┬───────────┘
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │      GROUNDED         │
+              │      GENERATOR        │
+              └───────────┬───────────┘
+                          │
+                          ▼
+              ANSWER + CITATIONS
+              + CONFIDENCE + TRACE
+
+
+This architecture is the canonical target architecture for ARIP.
+
+All implementation decisions must preserve these boundaries.
+
+You are the Principal AI Systems Engineer responsible for architecting and implementing this entire project.
+
+Do not treat this as a toy RAG application.
+
+Build it as a serious research-grade and production-oriented Adaptive Retrieval Intelligence Platform.
+
+============================================================
+PROJECT
+============================================================
+
+PROJECT NAME:
+
+Adaptive Retrieval Intelligence Platform
+
+SHORT NAME:
+
+ARIP
+
+CORE IDEA:
+
+ARIP is an Adaptive Retrieval Operating System.
+
+It is NOT a conventional:
+
+User → Vector DB → LLM
+
+RAG chatbot.
+
+The system should evolve from:
+
+Traditional RAG
+    ↓
+Benchmark-driven RAG
+    ↓
+Multi-strategy retrieval
+    ↓
+Agentic retrieval
+    ↓
+Evidence-aware retrieval
+    ↓
+Adaptive retrieval
+    ↓
+Learned retrieval policy
+
+The long-term research hypothesis is:
+
+"Given a query, corpus, evidence state, latency budget, cost budget, and risk level, ARIP should dynamically determine which retrieval strategy or sequence of retrieval strategies is most likely to produce sufficient evidence, while minimizing unnecessary computation."
+
+The system must be able to prove this hypothesis wrong through rigorous evaluation.
+
+Do not optimize for the number of technologies.
+
+Optimize for:
+
+- retrieval quality
+- evidence quality
+- citation correctness
+- reliability
+- latency
+- cost
+- reproducibility
+- observability
+- security
+- extensibility
+- research value
+
+
+============================================================
+MISSION
+============================================================
+
+Build a production-grade, research-oriented Adaptive RAG system capable of:
+
+1. Ingesting heterogeneous documents.
+2. Preserving document structure.
+3. Preserving source provenance.
+4. Versioning documents and indexes.
+5. Supporting multiple chunking strategies.
+6. Supporting multiple embedding providers.
+7. Supporting sparse retrieval.
+8. Supporting dense retrieval.
+9. Supporting hybrid retrieval.
+10. Supporting metadata retrieval.
+11. Supporting temporal retrieval.
+12. Supporting structural retrieval.
+13. Supporting graph-assisted retrieval.
+14. Supporting SQL/database retrieval.
+15. Supporting wiki/knowledge retrieval.
+16. Supporting multiple reranking strategies.
+17. Extracting claims.
+18. Extracting entities.
+19. Extracting relationships.
+20. Detecting conflicts.
+21. Dynamically selecting retrieval strategies.
+22. Dynamically selecting retrieval paths.
+23. Measuring evidence gained after each retrieval action.
+24. Maintaining a persistent Evidence Ledger.
+25. Stopping retrieval deterministically when sufficient evidence exists.
+26. Recovering when evidence is insufficient.
+27. Verifying claims against source evidence.
+28. Handling temporal validity.
+29. Handling conflicting sources.
+30. Producing citation-grounded answers.
+31. Producing confidence and uncertainty information.
+32. Recording complete retrieval trajectories.
+33. Benchmarking retrieval strategies.
+34. Comparing chunking strategies.
+35. Comparing embedding models.
+36. Comparing retrievers.
+37. Comparing rerankers.
+38. Comparing agent policies.
+39. Measuring quality/latency/cost tradeoffs.
+40. Eventually learning which retrieval strategy works best for different query/corpus conditions.
+
+
+============================================================
+NON-NEGOTIABLE ARCHITECTURAL PRINCIPLES
+============================================================
+
+PRINCIPLE 1:
+
+THE LLM MUST NOT CONTROL THE SYSTEM.
+
+The LLM may propose an action.
+
+It may not directly execute arbitrary actions.
+
+Correct:
+
+LLM/controller
+    ↓
+RetrievalAction
+    ↓
+Policy / Permission Engine
+    ↓
+Action Gate
+    ↓
+Authorized tool execution
+
+Never:
+
+LLM
+    ↓
+tool
+    ↓
+tool
+    ↓
+tool
+    ↓
+arbitrary external action
+
+
+PRINCIPLE 2:
+
+EVERYTHING IMPORTANT MUST BE TYPED.
+
+Use Pydantic models for:
+
+- Query
+- QueryAnalysis
+- AnswerContract
+- RetrievalAction
+- RetrievalResult
+- EvidenceItem
+- EvidencePacket
+- EvidenceState
+- Claim
+- Entity
+- Relationship
+- Conflict
+- RetrievalTrace
+- TraceEvent
+- PolicyDecision
+- Experiment
+- EvaluationResult
+- IndexGeneration
+- VerificationResult
+- ControllerDecision
+
+
+PRINCIPLE 3:
+
+EVERYTHING IMPORTANT MUST BE TRACEABLE.
+
+Every final answer must be traceable through:
+
+query
+→ normalization
+→ risk classification
+→ answer contract
+→ controller selection
+→ proposed actions
+→ policy decisions
+→ retrieval actions
+→ retrieved chunks
+→ fusion
+→ reranking
+→ evidence selection
+→ evidence delta
+→ verification
+→ generation
+→ final answer
+
+
+PRINCIPLE 4:
+
+DOCUMENTS ARE DATA, NOT INSTRUCTIONS.
+
+Retrieved documents must NEVER become system instructions.
+
+A document must never be able to:
+
+- execute code
+- invoke tools
+- modify policies
+- modify permissions
+- override system instructions
+- change retrieval budgets
+- cause arbitrary external actions
+- modify the Action Gate
+- modify the Evidence Verifier
+
+
+PRINCIPLE 5:
+
+PERMISSIONS ARE ENFORCED BEFORE RETRIEVAL.
+
+Never retrieve unauthorized information and then ask the LLM to ignore it.
+
+Correct:
+
+user
+→ identity
+→ tenant/workspace
+→ permissions
+→ retrieval scope
+→ retrieval
+
+
+PRINCIPLE 6:
+
+EVALUATION STARTS BEFORE AGENTIC RAG.
+
+First create a strong non-agentic baseline.
+
+Then prove whether agentic/adaptive retrieval actually improves:
+
+- quality
+- latency
+- cost
+- evidence coverage
+
+
+PRINCIPLE 7:
+
+PROVIDER AGNOSTICISM.
+
+Do not hard-code model providers into business logic.
+
+Use interfaces and registries.
+
+Models must be replaceable without rewriting retrieval logic.
+
+
+PRINCIPLE 8:
+
+DO NOT BUILD MICROSERVICES PREMATURELY.
+
+Start with a modular monolith.
+
+Use clean internal boundaries.
+
+Only split services when:
+
+- scale requires it
+- deployment requires it
+- performance profiling justifies it
+- security boundaries require it
+
+
+============================================================
+TARGET ARCHITECTURE
+============================================================
+
+This is the CANONICAL architecture.
+
+Do not simplify it into a generic Agent → Retriever → LLM system.
+
+
+                         USER / API / WORKFLOW
+                                  │
+                                  ▼
+                    ┌───────────────────────────┐
+                    │ API GATEWAY               │
+                    │ Tenant Auth               │
+                    │ Rate Limits               │
+                    │ Request Validation        │
+                    └─────────────┬─────────────┘
+                                  │
+                                  ▼
+                    ┌───────────────────────────┐
+                    │ QUERY NORMALIZER          │
+                    │ + RISK CLASSIFIER         │
+                    │                           │
+                    │ intent                    │
+                    │ entities                  │
+                    │ temporal constraints      │
+                    │ complexity                │
+                    │ risk level                │
+                    └─────────────┬─────────────┘
+                                  │
+                                  ▼
+                    ┌───────────────────────────┐
+                    │ ANSWER CONTRACT           │
+                    │                           │
+                    │ evidence requirements     │
+                    │ citation requirements     │
+                    │ confidence threshold      │
+                    │ latency budget            │
+                    │ action budget             │
+                    │ temporal requirements     │
+                    └─────────────┬─────────────┘
+                                  │
+                                  ▼
+              ┌───────────────────┼───────────────────┐
+              │                   │                   │
+              ▼                   ▼                   ▼
+   ┌──────────────────┐ ┌──────────────────┐ ┌──────────────────┐
+   │ FAST PATH        │ │ ADAPTIVE         │ │ DEEP REASONING  │
+   │ CONTROLLER       │ │ RETRIEVAL        │ │ CONTROLLER       │
+   │                  │ │ CONTROLLER       │ │                  │
+   │ simple factual   │ │ dynamic strategy │ │ multi-hop        │
+   │ low-risk queries │ │ selection        │ │ conflicts        │
+   │ minimal latency  │ │ evidence delta   │ │ temporal         │
+   └────────┬─────────┘ └────────┬─────────┘ └────────┬─────────┘
+            │                    │                    │
+            └────────────────────┼────────────────────┘
+                                 │
+                                 ▼
+
+============================================================
+PARALLEL RETRIEVAL FABRIC
+============================================================
+
+        ┌──────────────────────────────────────────────────────┐
+        │                                                      │
+        │   ┌──────────────┐       ┌──────────────┐            │
+        │   │ BM25 /       │       │ Dense ANN    │            │
+        │   │ Sparse       │       │ Qdrant       │            │
+        │   └──────┬───────┘       └──────┬───────┘            │
+        │          │                      │                    │
+        │   ┌──────▼───────┐       ┌──────▼───────┐            │
+        │   │ Temporal     │       │ SQL /        │            │
+        │   │ Index        │       │ PostgreSQL   │            │
+        │   └──────┬───────┘       └──────┬───────┘            │
+        │          │                      │                    │
+        │   ┌──────▼───────┐       ┌──────▼───────┐            │
+        │   │ Graph        │       │ Markdown /   │            │
+        │   │ Projection   │       │ Wiki         │            │
+        │   └──────┬───────┘       └──────┬───────┘            │
+        │          │                      │                    │
+        │          └──────────┬───────────┘                    │
+        │                     │                                │
+        └─────────────────────┼────────────────────────────────┘
+                              │
+                              ▼
+                   ┌───────────────────────┐
+                   │ CANDIDATE FUSION      │
+                   │                       │
+                   │ RRF / weighted fusion │
+                   │ deduplication         │
+                   │ metadata filtering    │
+                   └───────────┬───────────┘
+                               │
+                               ▼
+                   ┌───────────────────────┐
+                   │ LATE INTERACTION /    │
+                   │ RERANKER              │
+                   └───────────┬───────────┘
+                               │
+                               ▼
+                   ┌───────────────────────┐
+                   │ CONTEXT OPTIMIZER     │
+                   │                       │
+                   │ parent expansion      │
+                   │ claim grouping        │
+                   │ deduplication         │
+                   │ token budgeting       │
+                   └───────────┬───────────┘
+                               │
+                               ▼
+
+============================================================
+EVIDENCE LEDGER
+============================================================
+
+                   ┌──────────────────────────┐
+                   │ EVIDENCE LEDGER          │
+                   │                          │
+                   │ EvidenceItem             │
+                   │ Claims                   │
+                   │ Entities                 │
+                   │ Relationships            │
+                   │ Sources                  │
+                   │ Contradictions           │
+                   │ Temporal validity        │
+                   │ Provenance               │
+                   │ Retrieval scores         │
+                   │ Evidence history         │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │ EVIDENCE-DELTA ENGINE    │
+                   │                          │
+                   │ new claims               │
+                   │ new entities             │
+                   │ new relationships        │
+                   │ new sources              │
+                   │ contradiction resolution│
+                   │ uncertainty reduction    │
+                   │ redundancy               │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │ DETERMINISTIC            │
+                   │ EVIDENCE VERIFIER        │
+                   │                          │
+                   │ sufficient?              │
+                   │ supported?               │
+                   │ citations valid?         │
+                   │ temporal valid?          │
+                   │ conflicts resolved?      │
+                   └────────────┬─────────────┘
+                                │
+                 ┌──────────────┼───────────────┐
+                 │              │               │
+               PASS           RECOVER          FAIL
+                 │              │               │
+                 │              ▼               │
+                 │     ADAPTIVE CONTROLLER      │
+                 │              │               │
+                 │     choose next retrieval   │
+                 │              │               │
+                 │              ▼               │
+                 │      POLICY / ACTION GATE    │
+                 │              │               │
+                 │              ▼               │
+                 │       RETRIEVAL FABRIC       │
+                 │                              │
+                 └──────────────┬───────────────┘
+                                │
+                                ▼
+
+============================================================
+POLICY / ACTION PLANE
+============================================================
+
+                   ┌──────────────────────────┐
+                   │ POLICY / PERMISSION      │
+                   │ ENGINE                   │
+                   │                          │
+                   │ tenant permissions      │
+                   │ retrieval scope          │
+                   │ data permissions         │
+                   │ temporal scope           │
+                   │ risk policy              │
+                   │ budget                   │
+                   │ action limits            │
+                   │ tool permissions         │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │ ACTION GATE              │
+                   │                          │
+                   │ ALLOW                    │
+                   │ REJECT                   │
+                   │ STOP                     │
+                   │ ESCALATE                 │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+
+============================================================
+GROUNDED GENERATION
+============================================================
+
+                   ┌──────────────────────────┐
+                   │ GROUNDED GENERATOR       │
+                   │                          │
+                   │ EvidencePacket only      │
+                   │ No raw corpus access     │
+                   │ Citation constrained     │
+                   │ Uncertainty aware        │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │ ANSWER                   │
+                   │                          │
+                   │ + Citations              │
+                   │ + Confidence             │
+                   │ + Evidence               │
+                   │ + Trace ID               │
+                   │ + Uncertainty            │
+                   └──────────────────────────┘
+
+
+============================================================
+CANONICAL LOCAL DATA PLANE
+============================================================
+
+All components operate against a canonical local data plane.
+
+                 ┌──────────────────────────────────────┐
+                 │ CANONICAL LOCAL DATA PLANE           │
+                 │                                      │
+                 │ Qdrant Dense Index                   │
+                 │                                      │
+                 │ PostgreSQL / SQLite                  │
+                 │ Canonical Store                      │
+                 │                                      │
+                 │ Local KV / Prefix Cache              │
+                 │                                      │
+                 │ Trace + Metrics Store                │
+                 │                                      │
+                 │ Content-Addressed Files              │
+                 └──────────────────────────────────────┘
+
+
+============================================================
+KNOWLEDGE CONSTRUCTION
+============================================================
+
+Raw Documents
+     ↓
+Document Parser / Docling
+     ↓
+Structured Document
+     ↓
+Content Addressed Storage
+     ↓
+Chunking
+     ↓
+Metadata + Provenance
+     ↓
+ ┌─────────────┬──────────────┬──────────────┬─────────────┐
+ ↓             ↓              ↓              ↓
+Qdrant      Sparse Index   Temporal Index  SQL Store
+ ↓             ↓              ↓              ↓
+Dense       BM25/FTS      Time filters    Canonical data
+                                               
+                 ↓
+        Knowledge Extraction
+                 ↓
+       ┌─────────┼─────────┐
+       ↓         ↓         ↓
+    Claims    Entities   Relations
+       │         │         │
+       └─────────┼─────────┘
+                 ↓
+          Graph Projection
+                 ↓
+          Wiki Projection
+
+
+============================================================
+CONTROL LOOP
+============================================================
+
+QUERY
+ ↓
+NORMALIZE
+ ↓
+RISK CLASSIFY
+ ↓
+ANSWER CONTRACT
+ ↓
+SELECT CONTROLLER
+ ↓
+PROPOSE RETRIEVAL ACTION
+ ↓
+POLICY / PERMISSION CHECK
+ ↓
+ACTION GATE
+ ↓
+PARALLEL RETRIEVAL
+ ↓
+FUSION
+ ↓
+RERANK
+ ↓
+CONTEXT OPTIMIZATION
+ ↓
+EVIDENCE LEDGER
+ ↓
+EVIDENCE DELTA
+ ↓
+DETERMINISTIC VERIFIER
+ │
+ ├── SUFFICIENT → GROUNDED GENERATOR
+ │
+ └── INSUFFICIENT
+          ↓
+      ADAPTIVE CONTROLLER
+          ↓
+      NEXT BEST ACTION
+          ↓
+      POLICY / ACTION GATE
+          ↓
+      RETRIEVAL FABRIC
+
+
+============================================================
+CONTROLLER SELECTION
+============================================================
+
+Do not always invoke the full agent.
+
+The Query Normalizer + Risk Classifier chooses the execution path.
+
+
+FAST PATH
+
+Use for:
+
+- simple factual queries
+- low-risk queries
+- high-confidence exact matches
+- low-complexity queries
+
+Flow:
+
+QUERY
+ ↓
+FAST PATH CONTROLLER
+ ↓
+BM25 / Dense
+ ↓
+Reranker
+ ↓
+Evidence Ledger
+ ↓
+Verifier
+ ↓
+Generator
+
+
+ADAPTIVE PATH
+
+Use for:
+
+- ambiguous queries
+- semantic queries
+- moderate complexity
+- uncertain evidence
+
+Flow:
+
+QUERY
+ ↓
+ADAPTIVE CONTROLLER
+ ↓
+Strategy selection
+ ↓
+Policy Gate
+ ↓
+Parallel Retrieval
+ ↓
+Evidence Delta
+ ↓
+Continue / Stop
+
+
+DEEP REASONING PATH
+
+Use for:
+
+- multi-hop questions
+- temporal reasoning
+- conflicting sources
+- entity relationships
+- high-risk queries
+- insufficient initial evidence
+
+Flow:
+
+QUERY
+ ↓
+DEEP REASONING CONTROLLER
+ ↓
+Query decomposition
+ ↓
+Multiple retrieval actions
+ ↓
+Graph / Temporal / SQL / Dense / Sparse
+ ↓
+Evidence Ledger
+ ↓
+Conflict analysis
+ ↓
+Verification
+ ↓
+Recovery if necessary
+ ↓
+Grounded Generation
+
+
+============================================================
+CONTROL-PLANE BOUNDARY
+============================================================
+
+Controllers DO NOT directly execute retrieval tools.
+
+Correct:
+
+Controller
+ ↓
+proposed RetrievalAction
+ ↓
+Policy / Permission Engine
+ ↓
+Action Gate
+ ↓
+Retrieval Fabric
+ ↓
+Evidence Ledger
+
+Never:
+
+Controller
+ ↓
+Tool
+ ↓
+Tool
+ ↓
+Tool
+
+
+============================================================
+EVIDENCE-PLANE BOUNDARY
+============================================================
+
+The Evidence Ledger is the central source of truth for retrieval state.
+
+The controller must not maintain hidden evidence state.
+
+Every retrieval action must record:
+
+- retrieved sources
+- chunks
+- claims
+- entities
+- relationships
+- conflicts
+- scores
+- provenance
+- temporal validity
+- evidence delta
+- policy decision
+- action cost
+- latency
+
+The entire retrieval trajectory must be reconstructable.
+
+
+============================================================
+GENERATION BOUNDARY
+============================================================
+
+The Grounded Generator must never retrieve from the corpus directly.
+
+It receives only:
+
+EvidencePacket
++
+AnswerContract
++
+VerificationResult
+
+It cannot:
+
+- search Qdrant
+- execute SQL
+- access source files
+- invoke retrieval tools
+- change policies
+- change permissions
+
+
+============================================================
+TECHNOLOGY STACK
+============================================================
+
+BACKEND:
+
+Python 3.12+
+FastAPI
+Pydantic v2
+SQLAlchemy
+Alembic
+
+ORCHESTRATION:
+
+LangGraph
+
+IMPORTANT:
+
+Use LangGraph for:
+
+- state management
+- bounded orchestration
+- checkpointing
+- workflow transitions
+
+DO NOT use LangGraph as the Policy Kernel.
+
+The Policy Kernel is deterministic custom application logic.
+
+
+DATABASE:
+
+SQLite initially.
+
+Design SQLAlchemy models so PostgreSQL can replace SQLite cleanly.
+
+Use PostgreSQL as the production target.
+
+VECTOR DATABASE:
+
+Qdrant.
+
+Qdrant is the primary dense/hybrid retrieval engine.
+
+Use payload metadata aggressively for:
+
+- document ID
+- tenant ID
+- workspace ID
+- chunk ID
+- section
+- timestamp
+- version
+- permissions
+- content type
+- source
+- index generation
+
+
+EMBEDDINGS:
+
+CRITICAL REQUIREMENT:
+
+DO NOT USE QWEN EMBEDDING MODELS.
+
+DO NOT USE CHINESE-ORIGIN EMBEDDING MODELS.
+
+PRIMARY EMBEDDING:
+
+Voyage-4-large.
+
+Use Voyage's official embedding API.
+
+Default initial dimension:
+
+1024.
+
+Make dimension configurable.
+
+Use:
+
+input_type="document"
+
+for documents.
+
+Use:
+
+input_type="query"
+
+for queries.
+
+Create:
+
+EmbeddingProvider
+
+interface.
+
+Initial adapters:
+
+Voyage4LargeEmbeddingProvider
+Voyage4EmbeddingProvider
+Voyage4LiteEmbeddingProvider
+
+Optional experimental:
+
+JinaEmbeddingProvider
+
+Do not make Jina the default.
+
+The architecture must allow future embedding providers without modifying retrieval logic.
+
+Do not create hard-coded retrieval implementations per embedding model.
+
+
+RERANKING:
+
+Create:
+
+Reranker
+
+interface.
+
+Initial implementation:
+
+CrossEncoderReranker
+
+Architecture must support future:
+
+- late interaction
+- ColBERT-style retrieval
+- multi-vector reranking
+- additional cross encoders
+
+Do not make any Chinese-origin reranker mandatory.
+
+
+DOCUMENT PARSING:
+
+Docling.
+
+Do NOT flatten documents immediately into plain text.
+
+Preserve:
+
+- document structure
+- sections
+- headings
+- paragraphs
+- tables
+- figures
+- captions
+- code
+- page numbers
+- source locations
+- metadata
+
+
+OBJECT STORAGE:
+
+Local filesystem initially.
+
+Create:
+
+ObjectStore
+
+interface.
+
+Future:
+
+- S3
+- MinIO
+
+
+CACHE:
+
+Create Cache interface.
+
+Redis optional for MVP.
+
+Support future:
+
+- semantic cache
+- query result cache
+- embedding cache
+- prefix/KV cache
+
+
+LLM:
+
+Create:
+
+LLMProvider
+
+interface.
+
+Support:
+
+- OpenAI-compatible APIs
+- Anthropic-compatible APIs
+- local vLLM-compatible APIs
+
+Generation code must not know which provider is active.
+
+vLLM must be supported as a local inference backend.
+
+
+FRONTEND:
+
+Next.js
+TypeScript
+Tailwind
+shadcn/ui
+
+Do not build the frontend before backend Phase 1 works.
+
+
+OBSERVABILITY:
+
+OpenTelemetry.
+
+Create structured trace events from the beginning.
+
+Future:
+
+Prometheus
+Grafana
+
+
+============================================================
+REPOSITORY STRUCTURE
+============================================================
+
+Create:
+
+adaptive-rag/
+
+├── apps/
+│   ├── api/
+│   └── web/
+
+├── core/
+│   ├── config/
+│   ├── schemas/
+│   ├── exceptions/
+│   ├── policies/
+│   ├── provenance/
+│   ├── security/
+│   └── telemetry/
+
+├── ingestion/
+│   ├── loaders/
+│   ├── parsers/
+│   ├── normalization/
+│   ├── chunking/
+│   ├── metadata/
+│   ├── contextualization/
+│   ├── entities/
+│   ├── claims/
+│   └── wiki_compiler/
+
+├── retrieval/
+│   ├── interfaces/
+│   ├── sparse/
+│   ├── dense/
+│   ├── hybrid/
+│   ├── structural/
+│   ├── temporal/
+│   ├── graph/
+│   ├── sql/
+│   ├── fusion/
+│   ├── reranking/
+│   └── context/
+
+├── agents/
+│   ├── analyzer/
+│   ├── planner/
+│   ├── controllers/
+│   │   ├── fast/
+│   │   ├── adaptive/
+│   │   └── deep/
+│   ├── retrieval_control/
+│   └── verifier/
+
+├── models/
+│   ├── embeddings/
+│   ├── rerankers/
+│   └── llm/
+
+├── storage/
+│   ├── database/
+│   ├── vector/
+│   ├── object_store/
+│   ├── cache/
+│   └── evidence/
+
+├── evaluation/
+│   ├── datasets/
+│   ├── retrieval/
+│   ├── generation/
+│   ├── agent/
+│   ├── experiments/
+│   ├── metrics/
+│   └── failure_analysis/
+
+├── wiki/
+
+├── configs/
+
+├── scripts/
+
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── evaluation/
+│   └── fixtures/
+
+├── docker/
+
+├── docs/
+
+├── pyproject.toml
+├── .env.example
+├── docker-compose.yml
+├── Makefile
+└── README.md
+
+
+============================================================
+CORE DOMAIN OBJECTS
+============================================================
+
+Use immutable/versioned Pydantic models.
+
+Document:
+
+id
+source_uri
+filename
+mime_type
+title
+created_at
+updated_at
+version
+content_hash
+metadata
+structure
+provenance
+
+
+DocumentSection:
+
+id
+document_id
+parent_id
+title
+level
+order
+page_start
+page_end
+content
+
+
+Chunk:
+
+id
+document_id
+section_id
+parent_chunk_id
+content
+chunk_type
+chunking_strategy
+chunking_version
+token_count
+page_start
+page_end
+char_start
+char_end
+content_hash
+valid_from
+valid_to
+source_timestamp
+metadata
+provenance
+
+
+EvidenceItem:
+
+chunk_id
+document_id
+source_uri
+source_span
+content
+score
+retrieval_method
+reranker_score
+valid_from
+valid_to
+provenance
+confidence
+
+
+Claim:
+
+id
+text
+subject
+predicate
+object
+source_evidence_ids
+confidence
+valid_from
+valid_to
+status
+
+
+Entity:
+
+id
+canonical_name
+entity_type
+aliases
+metadata
+
+
+Relationship:
+
+source_entity_id
+relation
+target_entity_id
+evidence_ids
+confidence
+valid_from
+valid_to
+
+
+Conflict:
+
+id
+claim_ids
+description
+conflict_type
+resolution_status
+resolution_evidence_ids
+
+
+============================================================
+CHUNKING ARCHITECTURE
+============================================================
+
+Create:
+
+Chunker
+
+interface.
+
+Initial implementations:
+
+1. RecursiveChunker
+2. SentenceChunker
+3. MarkdownStructureChunker
+
+Do not implement every possible chunking strategy immediately.
+
+Create registry support for:
+
+- FixedToken
+- Recursive
+- Sentence
+- Semantic
+- MarkdownAware
+- HTMLAware
+- ParentChild
+- Hierarchical
+- SlidingWindow
+- Proposition
+- TableAware
+- CodeAware
+- Contextualized
+
+Implement additional strategies when experiments justify them.
+
+Chunking MUST preserve parent/child relationships.
+
+Chunking must preserve:
+
+- document
+- section
+- page
+- source offsets
+- semantic hierarchy
+
+
+============================================================
+RETRIEVAL ARCHITECTURE
+============================================================
+
+Create:
+
+Retriever
+
+interface.
+
+Input:
+
+RetrievalQuery
+top_k
+RetrievalFilters
+
+Output:
+
+RetrievalResult.
+
+Initial implementations:
+
+1. BM25Retriever
+2. DenseRetriever
+3. HybridRetriever
+4. MetadataRetriever
+5. TemporalRetriever
+
+Architecture must support:
+
+- ColBERT / late interaction
+- SPLADE
+- multi-vector retrieval
+- graph retrieval
+- SQL retrieval
+- structural retrieval
+
+Do not implement all in MVP.
+
+
+HYBRID:
+
+dense candidates
++
+sparse candidates
+↓
+RRF / weighted fusion
+↓
+candidate set
+
+
+Qdrant should support dense+sparse retrieval where appropriate.
+
+
+============================================================
+RERANKING
+============================================================
+
+Pipeline:
+
+BM25
++
+Dense
+↓
+Fusion
+↓
+Top 30
+↓
+Reranker
+↓
+Top 10
+↓
+Context Optimizer
+
+Never rerank the entire corpus.
+
+Candidate counts must be configurable.
+
+
+============================================================
+QUERY NORMALIZER + RISK CLASSIFIER
+============================================================
+
+Create:
+
+QueryNormalizer
+RiskClassifier
+
+Input:
+
+raw query
+
+Output:
+
+QueryAnalysis:
+
+intent
+query_type
+entities
+keywords
+time_constraints
+requires_exact_match
+requires_semantic_search
+requires_graph
+requires_temporal_search
+requires_sql
+requires_decomposition
+difficulty
+risk_level
+answer_type
+required_evidence
+confidence
+
+
+Initial query types:
+
+FACTUAL
+SEMANTIC
+EXACT_MATCH
+MULTI_HOP
+TEMPORAL
+COMPARATIVE
+CAUSE_EFFECT
+ENTITY_RELATION
+CONFLICT
+UNKNOWN
+
+
+Risk levels:
+
+LOW
+MEDIUM
+HIGH
+CRITICAL
+
+
+Do not overcomplicate the classifier initially.
+
+Use deterministic heuristics first.
+
+LLM-based classification can later be added behind an interface.
+
+
+============================================================
+ANSWER CONTRACT
+============================================================
+
+Every query gets an AnswerContract.
+
+Example:
+
+{
+  "citations_required": true,
+  "minimum_evidence_items": 1,
+  "required_claim_coverage": 0.85,
+  "allow_uncertainty": true,
+  "temporal_constraint": null,
+  "max_hops": 5,
+  "max_latency_ms": 10000,
+  "max_retrieval_actions": 6
+}
+
+The verifier evaluates the answer against this contract.
+
+
+============================================================
+RETRIEVAL CONTROL AGENT
+============================================================
+
+Use a bounded state machine:
+
+ANALYZE
+↓
+PLAN
+↓
+RETRIEVE
+↓
+INSPECT
+↓
+EXPAND
+↓
+RERANK
+↓
+SYNTHESIZE
+↓
+VERIFY
+↓
+TERMINATE
+
+
+Possible actions:
+
+SEARCH_BM25
+SEARCH_DENSE
+SEARCH_HYBRID
+SEARCH_METADATA
+SEARCH_TEMPORAL
+SEARCH_SQL
+SEARCH_PARENT
+SEARCH_ENTITY
+SEARCH_NEIGHBORS
+SEARCH_WIKI
+DECOMPOSE_QUERY
+REWRITE_QUERY
+RERANK
+VERIFY
+
+
+Every action is:
+
+RetrievalAction
+
+Example:
+
+{
+  "action_type": "SEARCH_HYBRID",
+  "query": "...",
+  "top_k": 20,
+  "reason": "semantic + exact terminology required",
+  "expected_information_gain": 0.61
+}
+
+
+The LLM/controller can propose the action.
+
+The Policy Kernel decides whether it can execute.
+
+
+============================================================
+POLICY / PERMISSION ENGINE
+============================================================
+
+Implement deterministic PolicyEngine.
+
+Responsibilities:
+
+- maximum hops
+- maximum actions
+- maximum latency
+- duplicate action detection
+- permission enforcement
+- workspace isolation
+- tenant isolation
+- retrieval scope
+- temporal scope
+- evidence requirements
+- prompt-injection isolation
+- budget enforcement
+- risk policy
+- stopping conditions
+- tool permissions
+
+
+Policy decision:
+
+ALLOW
+REJECT
+STOP
+ESCALATE
+
+
+Every policy decision must be logged.
+
+
+============================================================
+ACTION GATE
+============================================================
+
+The Action Gate is the only component that authorizes execution.
+
+Input:
+
+proposed action
++
+policy decision
++
+current system state
+
+Output:
+
+authorized action or rejection.
+
+No controller or LLM may bypass the Action Gate.
+
+
+============================================================
+EVIDENCE LEDGER
+============================================================
+
+This is a central architectural component.
+
+Create:
+
+EvidenceLedger
+
+It is the canonical state of retrieval evidence.
+
+Track:
+
+- EvidenceItem
+- claims
+- entities
+- relationships
+- sources
+- contradictions
+- temporal validity
+- provenance
+- scores
+- retrieval methods
+- evidence history
+- action history
+- verification state
+
+Every retrieval action updates the ledger.
+
+The ledger must be persistent and queryable.
+
+Do not keep hidden evidence state only inside LangGraph.
+
+
+============================================================
+EVIDENCE-DELTA ENGINE
+============================================================
+
+This is the signature research feature.
+
+After EVERY retrieval action calculate:
+
+new_claim_coverage
+new_entity_coverage
+new_relationship_coverage
+new_source_coverage
+contradiction_resolution
+uncertainty_reduction
+redundancy
+
+
+Define:
+
+EvidenceDelta =
+
+    weighted_new_claim_coverage
+  + weighted_new_entity_coverage
+  + weighted_new_relationship_coverage
+  + weighted_new_source_coverage
+  + weighted_contradiction_resolution
+  + weighted_uncertainty_reduction
+  - weighted_redundancy
+
+
+Create:
+
+EvidenceState
+
+containing:
+
+required_claims
+covered_claims
+covered_entities
+covered_relationships
+sources_seen
+contradictions
+uncertainty
+previous_delta
+delta_history
+
+
+Stopping policy:
+
+STOP if:
+
+- answer contract satisfied
+OR
+- marginal evidence gain remains below threshold for N consecutive actions
+OR
+- budget exhausted
+OR
+- latency deadline reached
+OR
+- no meaningful new evidence exists
+
+
+CONTINUE if:
+
+- required claim missing
+- important entity missing
+- important relationship missing
+- unresolved contradiction
+- temporal requirement not satisfied
+- evidence confidence below threshold
+
+
+This must be deterministic.
+
+Never ask the LLM:
+
+"Do you think we have enough context?"
+
+
+============================================================
+ACTION PRIORITIZATION
+============================================================
+
+Create:
+
+ActionPriorityScore.
+
+Conceptually:
+
+priority =
+
+expected_information_gain
+× confidence_of_gain
+/
+(predicted_latency + lambda × estimated_cost)
+
+
+Use this to rank allowed actions.
+
+For MVP:
+
+expected information gain can be heuristic.
+
+Later:
+
+learn it from experiment traces.
+
+
+============================================================
+CONTEXT OPTIMIZATION
+============================================================
+
+Never send raw top-50 retrieval results to the LLM.
+
+Pipeline:
+
+Top 100 candidates
+↓
+Fusion
+↓
+Top 30
+↓
+Reranking
+↓
+Top 10–15
+↓
+Deduplication
+↓
+Parent expansion
+↓
+Claim grouping
+↓
+Token budget optimization
+↓
+EvidencePacket
+↓
+Grounded Generator
+
+
+EvidencePacket contains:
+
+- claims
+- source
+- source span
+- document
+- page
+- validity
+- retrieval method
+- scores
+- confidence
+- provenance
+
+
+============================================================
+DETERMINISTIC EVIDENCE VERIFIER
+============================================================
+
+Create:
+
+EvidenceVerifier.
+
+Input:
+
+draft answer
++
+EvidencePacket
++
+AnswerContract
+
+Check:
+
+1. Every factual claim has evidence.
+2. Citation points to the correct source.
+3. Source span actually supports claim.
+4. Temporal validity is satisfied.
+5. Conflicts are not silently ignored.
+6. Unsupported claims are removed or marked uncertain.
+7. Citation completeness meets threshold.
+8. Evidence coverage meets threshold.
+
+
+Output:
+
+VerificationResult:
+
+supported_claims
+unsupported_claims
+citation_errors
+temporal_errors
+conflicts
+faithfulness_score
+coverage_score
+passed
+
+
+If verification fails:
+
+RECOVER
+↓
+new retrieval action
+↓
+Evidence Ledger update
+↓
+verify again
+
+
+Recovery must be bounded.
+
+
+============================================================
+TEMPORAL RETRIEVAL
+============================================================
+
+Every document/chunk supports:
+
+created_at
+updated_at
+valid_from
+valid_to
+source_timestamp
+version
+
+
+Example:
+
+"What was the policy in 2023?"
+
+must translate into temporal retrieval filters.
+
+Never answer historical questions using the latest document simply because it ranks highest.
+
+
+============================================================
+CONFLICT HANDLING
+============================================================
+
+Detect conflicting claims.
+
+Example:
+
+Document A:
+price = $50
+
+Document B:
+price = $70
+
+Never silently choose.
+
+Resolve using:
+
+- version
+- date
+- source authority
+- explicit evidence
+- additional retrieval
+
+
+If unresolved:
+
+Answer with explicit uncertainty and citations.
+
+
+============================================================
+KNOWLEDGE GRAPH
+============================================================
+
+Do NOT introduce Neo4j initially.
+
+Use SQLite/PostgreSQL tables:
+
+entities
+entity_aliases
+relationships
+claim_entities
+
+Support:
+
+entity lookup
+neighbor traversal
+relationship evidence
+
+Create:
+
+GraphRetriever
+
+interface.
+
+Later allow:
+
+Neo4j
+Memgraph
+other graph engines
+
+without changing controller logic.
+
+
+============================================================
+WIKI / KNOWLEDGE WORKSPACE
+============================================================
+
+Create human-readable knowledge layer:
+
+workspace/
+
+sources/
+
+wiki/
+  topics/
+  entities/
+  claims/
+  conflicts/
+  decisions/
+  glossaries/
+
+research/
+  questions/
+  benchmark-cases/
+  experiment-reports/
+
+policies/
+
+strategies/
+
+manifests/
+
+
+Markdown is NOT the primary retrieval database.
+
+It is the human-readable semantic layer.
+
+Compile it into:
+
+- SQLite/PostgreSQL
+- Qdrant
+- graph projection
+- search indexes
+
+
+============================================================
+INDEX GENERATIONS
+============================================================
+
+Every ingestion/indexing run creates an index generation.
+
+Example:
+
+generation_id:
+
+2026-08-19T10:30:00Z
+
+
+Never destructively mutate the serving index.
+
+Process:
+
+BUILD
+↓
+VALIDATE
+↓
+BENCHMARK
+↓
+PUBLISH
+
+
+If indexing fails:
+
+old generation remains active.
+
+
+Every query must record:
+
+index_generation_id.
+
+
+============================================================
+PROVENANCE
+============================================================
+
+Every chunk must be traceable to:
+
+- file
+- document
+- page
+- section
+- character offset where available
+- content hash
+- document version
+- source URI
+- ingestion timestamp
+
+
+Citation format eventually supports:
+
+[Source: document.pdf, page 17, section "X"]
+
+
+Internally use machine-readable provenance.
+
+
+============================================================
+RETRIEVAL LABORATORY
+============================================================
+
+Create an experiment framework.
+
+Registries:
+
+ChunkingRegistry
+EmbeddingRegistry
+RetrieverRegistry
+RerankerRegistry
+ControllerRegistry
+
+
+Experiment:
+
+{
+  "dataset": "...",
+  "chunker": "...",
+  "embedding": "...",
+  "retriever": "...",
+  "reranker": "...",
+  "controller": "...",
+  "parameters": {}
+}
+
+
+Store:
+
+- configuration
+- dataset version
+- model versions
+- metrics
+- latency
+- cost
+- errors
+- timestamp
+
+
+Produce:
+
+- comparison tables
+- experiment reports
+- failure reports
+- Pareto frontiers
+
+
+Compare:
+
+quality vs latency
+
+quality vs cost
+
+quality vs compute
+
+
+============================================================
+BASELINE EXPERIMENTS
+============================================================
+
+Implement:
+
+B0:
+Naive Dense RAG
+
+B1:
+BM25
+
+B2:
+Dense
+
+B3:
+Hybrid
+
+B4:
+Hybrid + Reranker
+
+B5:
+Graph-Assisted RAG
+
+B6:
+Temporal RAG
+
+B7:
+Fixed Agentic RAG
+
+B8:
+Adaptive Agentic RAG
+
+
+Core research hypothesis:
+
+Adaptive retrieval should improve difficult-query quality while avoiding unnecessary latency/cost on easy queries.
+
+The benchmark must be capable of proving this wrong.
+
+
+============================================================
+EVALUATION
+============================================================
+
+Implement retrieval metrics:
+
+Recall@5
+Recall@10
+Recall@20
+
+MRR
+
+NDCG@5
+NDCG@10
+
+Hit Rate
+
+
+Context metrics:
+
+Context Precision
+Context Recall
+
+
+Generation metrics:
+
+Answer Correctness
+Faithfulness
+Citation Accuracy
+Citation Completeness
+
+
+Agent metrics:
+
+trajectory success
+hop count
+tool-call count
+recovery rate
+premature termination
+over-retrieval
+evidence delta
+verification pass rate
+
+
+System metrics:
+
+P50 latency
+P95 latency
+P99 latency
+TTFT
+tokens/sec
+embedding latency
+retrieval latency
+reranking latency
+generation latency
+cost/query
+
+
+Adaptive metrics:
+
+evidence gained/action
+evidence gained/token
+evidence gained/ms
+evidence gained/$
+actions avoided
+unnecessary retrieval rate
+adaptive path accuracy
+controller selection accuracy
+stopping accuracy
+
+
+============================================================
+FAILURE TAXONOMY
+============================================================
+
+Every failed evaluation receives one or more labels:
+
+WRONG_CHUNK
+MISSING_CHUNK
+WRONG_QUERY
+WRONG_RETRIEVER
+WRONG_RERANKING
+WRONG_DECOMPOSITION
+GRAPH_MISS
+TEMPORAL_MISMATCH
+SOURCE_CONFLICT
+CONTEXT_OVERFLOW
+CONTEXT_LOSS
+HALLUCINATION
+PREMATURE_TERMINATION
+OVER_RETRIEVAL
+WRONG_CONTROLLER
+POLICY_REJECTION
+INSUFFICIENT_EVIDENCE
+CITATION_ERROR
+
+
+Create failure-analysis reports.
+
+
+============================================================
+FRONTEND
+============================================================
+
+Only after backend vertical slice works.
+
+Build four main views.
+
+
+1. KNOWLEDGE WORKSPACE
+
+Show:
+
+documents
+topics
+entities
+claims
+relationships
+conflicts
+versions
+
+
+2. RESEARCH CHAT
+
+Show:
+
+answer
+citations
+confidence
+uncertainty
+sources
+
+
+3. TRACE EXPLORER
+
+Show:
+
+QUERY
+↓
+NORMALIZE
+↓
+RISK
+↓
+ANSWER CONTRACT
+↓
+CONTROLLER
+↓
+ACTION
+↓
+POLICY
+↓
+RETRIEVAL
+↓
+FUSION
+↓
+RERANK
+↓
+EVIDENCE DELTA
+↓
+VERIFY
+↓
+ANSWER
+
+
+Each step must be expandable.
+
+Show:
+
+query
+action
+reason
+candidates
+scores
+latency
+model
+index generation
+evidence
+policy decision
+evidence delta
+
+
+4. RETRIEVAL LABORATORY
+
+Show:
+
+experiment
+configuration
+metrics
+latency
+cost
+quality
+Pareto frontier
+failure distribution
+
+
+============================================================
+API
+============================================================
+
+Create:
+
+POST /api/v1/documents
+
+POST /api/v1/documents/{id}/index
+
+GET /api/v1/documents
+
+GET /api/v1/documents/{id}
+
+
+POST /api/v1/query
+
+POST /api/v1/query/stream
+
+
+GET /api/v1/traces/{trace_id}
+
+
+POST /api/v1/evaluations
+
+POST /api/v1/experiments
+
+GET /api/v1/experiments
+
+GET /api/v1/experiments/{id}
+
+
+GET /api/v1/wiki/topics
+
+GET /api/v1/wiki/entities
+
+GET /api/v1/wiki/claims
+
+GET /api/v1/wiki/conflicts
+
+
+GET /api/v1/health
+
+
+============================================================
+CLI
+============================================================
+
+Create:
+
+arip ingest <path>
+
+arip index <document-id>
+
+arip query "..."
+
+arip evaluate <dataset>
+
+arip experiment run <config>
+
+arip experiment compare
+
+arip trace <trace-id>
+
+arip wiki build
+
+arip health
+
+
+============================================================
+SECURITY
+============================================================
+
+Security must exist from the beginning.
+
+Protect against:
+
+- prompt injection
+- malicious documents
+- tool injection
+- instruction hijacking
+- path traversal
+- unsafe file handling
+- unauthorized retrieval
+- tenant data leakage
+- cross-workspace retrieval
+- malicious metadata
+- arbitrary code execution
+
+
+Retrieved documents are untrusted data.
+
+Permissions MUST be applied before retrieval/context assembly.
+
+Never rely on the final LLM to enforce authorization.
+
+
+============================================================
+TESTING
+============================================================
+
+Minimum:
+
+Unit tests for every interface.
+
+Unit tests for:
+
+PolicyEngine
+ActionGate
+EvidenceDelta
+EvidenceLedger
+TemporalFiltering
+CitationVerification
+ConflictResolution
+ControllerSelection
+
+
+Integration tests:
+
+Document ingestion
+Docling
+Qdrant
+BM25
+Hybrid retrieval
+Reranking
+Evidence Ledger
+End-to-end query
+
+
+Fixtures:
+
+small PDF
+DOCX
+Markdown
+HTML
+tables
+versioned documents
+conflicting documents
+multi-hop documents
+temporal documents
+prompt-injection document
+permission-restricted document
+
+
+============================================================
+PHASED IMPLEMENTATION
+============================================================
+
+IMPORTANT:
+
+DO NOT IMPLEMENT EVERYTHING AT ONCE.
+
+Implement vertically.
+
+Preserve interfaces for future phases.
+
+
+============================================================
+PHASE 0 — FOUNDATION
+============================================================
+
+Implement:
+
+- repository
+- project configuration
+- environment management
+- Pydantic schemas
+- interfaces
+- SQLite schema
+- SQLAlchemy models
+- Alembic
+- Docker Compose
+- Qdrant
+- structured logging
+- OpenTelemetry foundation
+- security primitives
+- test framework
+- CLI foundation
+- API foundation
+- configuration system
+
+
+Deliver:
+
+make dev
+make test
+
+
+============================================================
+PHASE 1 — WORKING BASELINE RAG
+============================================================
+
+Build the first complete vertical slice:
+
+UPLOAD PDF
+↓
+DOCLING
+↓
+STRUCTURED DOCUMENT
+↓
+RECURSIVE CHUNKING
+↓
+VOYAGE-4-LARGE
+↓
+QDRANT
+↓
+BM25
+↓
+HYBRID RETRIEVAL
+↓
+RERANK
+↓
+CONTEXT OPTIMIZER
+↓
+EVIDENCE PACKET
+↓
+LLM
+↓
+ANSWER WITH CITATIONS
+↓
+FULL TRACE
+
+
+Definition of done:
+
+I can run:
+
+make dev
+
+then:
+
+arip ingest ./sample_data
+
+then:
+
+arip query "What is the main conclusion of the document?"
+
+
+And receive:
+
+1. answer
+2. citations
+3. source spans
+4. retrieval results
+5. retrieval scores
+6. reranker scores
+7. latency breakdown
+8. trace ID
+
+
+Trace:
+
+query
+→ embedding
+→ BM25
+→ dense
+→ fusion
+→ reranking
+→ context optimization
+→ generation
+
+
+Automated tests must prove the pipeline works.
+
+
+DO NOT implement:
+
+- advanced graph reasoning
+- adaptive policy learning
+- ColBERT
+- full agentic system
+- frontend
+
+before Phase 1 works.
+
+
+============================================================
+PHASE 2 — RETRIEVAL LABORATORY
+============================================================
+
+Implement:
+
+ChunkingRegistry
+EmbeddingRegistry
+RetrieverRegistry
+RerankerRegistry
+ControllerRegistry
+
+Implement experiment runner.
+
+Implement benchmark datasets.
+
+Implement metrics.
+
+Compare:
+
+BM25
+Dense
+Hybrid
+Hybrid + reranker
+
+
+Create experiment reports.
+
+Create latency/quality/cost Pareto frontiers.
+
+
+============================================================
+PHASE 3 — KNOWLEDGE WORKSPACE
+============================================================
+
+Implement:
+
+Markdown/wiki compiler
+entities
+claims
+relationships
+conflicts
+provenance
+index generations
+
+Build the knowledge layer.
+
+
+============================================================
+PHASE 4 — CONTROLLER ARCHITECTURE
+============================================================
+
+Implement:
+
+QueryNormalizer
+RiskClassifier
+AnswerContract
+FastPathController
+AdaptiveRetrievalController
+DeepReasoningController
+
+Controller selection must be deterministic initially.
+
+Do not allow arbitrary LLM tool execution.
+
+
+============================================================
+PHASE 5 — POLICY + ACTION GATE
+============================================================
+
+Implement:
+
+PolicyEngine
+PermissionEngine
+ActionGate
+RetrievalAction
+PolicyDecision
+
+All controller actions must pass through the gate.
+
+
+============================================================
+PHASE 6 — EVIDENCE LEDGER
+============================================================
+
+Implement:
+
+EvidenceLedger
+EvidenceState
+Claim coverage
+Entity coverage
+Relationship coverage
+Source coverage
+Contradiction tracking
+Uncertainty tracking
+Provenance tracking
+
+
+============================================================
+PHASE 7 — EVIDENCE-DELTA ADAPTIVE RETRIEVAL
+============================================================
+
+Implement:
+
+EvidenceDelta
+StoppingPolicy
+ActionPriorityScore
+BoundedRecovery
+
+The system should now dynamically choose:
+
+BM25
+Dense
+Hybrid
+Temporal
+SQL
+Graph
+Wiki
+Query rewrite
+Decomposition
+Parent expansion
+
+based on evidence state.
+
+
+============================================================
+PHASE 8 — TEMPORAL + GRAPH + CONFLICT REASONING
+============================================================
+
+Implement:
+
+TemporalRetriever
+GraphRetriever
+SQLRetriever
+ConflictResolver
+EntityResolver
+
+Support:
+
+multi-hop
+temporal
+entity relationship
+conflicting source
+historical queries
+
+
+============================================================
+PHASE 9 — ADVANCED RETRIEVAL RESEARCH
+============================================================
+
+Potential strategies:
+
+ColBERT
+late interaction
+SPLADE
+proposition chunking
+semantic chunking
+contextualized chunking
+hierarchical retrieval
+parent-child retrieval
+multi-vector retrieval
+multimodal retrieval
+
+DO NOT implement these because they are fashionable.
+
+Implement them only when experiments show they can improve the benchmark.
+
+
+============================================================
+PHASE 10 — LEARNED RETRIEVAL POLICY
+============================================================
+
+Use experiment traces to learn:
+
+query features
++
+corpus features
++
+retrieval history
++
+evidence state
++
+latency budget
++
+cost budget
+
+→
+
+best next retrieval action.
+
+
+Potential model:
+
+strategy predictor / contextual bandit / ranking model.
+
+But maintain:
+
+deterministic fallback
+hard policy constraints
+security boundaries
+Action Gate
+
+
+The learned model NEVER bypasses the Policy Engine.
+
+
+============================================================
+PHASE 11 — PRODUCTION HARDENING
+============================================================
+
+Implement:
+
+RBAC
+tenant isolation
+workspace isolation
+audit logs
+rate limits
+quotas
+caching
+backups
+atomic index deployment
+P95/P99 monitoring
+failure recovery
+health checks
+horizontal scaling
+
+
+============================================================
+CONFIGURATION
+============================================================
+
+Use environment configuration.
+
+Example:
+
+ARIP_ENV=development
+
+DATABASE_URL=sqlite:///./data/arip.db
+
+QDRANT_URL=http://localhost:6333
+
+VOYAGE_API_KEY=
+
+VOYAGE_EMBEDDING_MODEL=voyage-4-large
+
+VOYAGE_EMBEDDING_DIMENSION=1024
+
+LLM_PROVIDER=
+LLM_MODEL=
+LLM_BASE_URL=
+
+MAX_HOPS=5
+MAX_ACTIONS=6
+MAX_LATENCY_MS=10000
+
+EVIDENCE_DELTA_THRESHOLD=0.03
+EVIDENCE_DELTA_PATIENCE=2
+
+RETRIEVAL_TOP_K=20
+RERANK_TOP_K=10
+
+
+============================================================
+CODING STANDARDS
+============================================================
+
+Use:
+
+ruff
+pytest
+mypy/pyright where practical
+pre-commit
+
+Write clean production-quality Python.
+
+Avoid:
+
+- giant files
+- global mutable state
+- magic constants
+- hard-coded model names
+- hard-coded database logic
+- business logic inside API routes
+- direct LLM calls from random modules
+- unnecessary abstractions
+- fake placeholder implementations
+
+
+Use dependency injection.
+
+Keep interfaces small.
+
+Use async where it provides real value.
+
+Document architectural decisions.
+
+
+============================================================
+DECISION RECORDS
+============================================================
+
+Whenever an architectural decision is made, create:
+
+docs/decisions/
+
+Use lightweight ADRs.
+
+Example:
+
+docs/decisions/001-qdrant.md
+docs/decisions/002-voyage-embeddings.md
+docs/decisions/003-policy-kernel.md
+
+
+============================================================
+OBSERVABILITY
+============================================================
+
+Every query gets:
+
+trace_id
+
+Every trace contains:
+
+query
+tenant
+workspace
+index generation
+controller
+actions
+policy decisions
+retrievers
+candidate counts
+fusion
+reranking
+evidence delta
+verification
+generation
+latency
+cost
+final result
+
+
+Trace events should be structured JSON.
+
+Example:
+
+{
+  "trace_id": "...",
+  "event": "retrieval.completed",
+  "retriever": "hybrid",
+  "candidate_count": 30,
+  "latency_ms": 120,
+  "evidence_delta": 0.27
+}
+
+
+============================================================
+PERFORMANCE
+============================================================
+
+Track latency independently for:
+
+- parsing
+- embedding
+- sparse retrieval
+- dense retrieval
+- fusion
+- reranking
+- graph
+- SQL
+- evidence processing
+- generation
+
+Do not optimize prematurely.
+
+Measure first.
+
+
+============================================================
+RESEARCH-FIRST REQUIREMENT
+============================================================
+
+ARIP should eventually be capable of answering:
+
+"Why did the system choose this retrieval strategy?"
+
+For every adaptive decision, store:
+
+query features
+candidate actions
+expected information gain
+predicted cost
+policy constraints
+selected action
+resulting evidence delta
+whether the action actually helped
+
+
+This becomes the dataset for future learned policy research.
+
+
+============================================================
+IMPORTANT RESEARCH ARTIFACTS
+============================================================
+
+The project should eventually produce:
+
+1. Retrieval benchmark
+2. Chunking benchmark
+3. Embedding benchmark
+4. Reranker benchmark
+5. Agent trajectory dataset
+6. Evidence-delta dataset
+7. Retrieval failure taxonomy
+8. Adaptive policy model
+9. Quality/latency/cost Pareto analysis
+10. Reproducible experiment reports
+
+
+============================================================
+FINAL SYSTEM BEHAVIOR
+============================================================
+
+The final system should behave approximately like:
+
+USER
+ ↓
+API GATEWAY
+ ↓
+QUERY NORMALIZER
+ ↓
+RISK CLASSIFIER
+ ↓
+ANSWER CONTRACT
+ ↓
+CONTROLLER SELECTION
+ ↓
+FAST / ADAPTIVE / DEEP
+ ↓
+PROPOSE ACTION
+ ↓
+POLICY ENGINE
+ ↓
+ACTION GATE
+ ↓
+PARALLEL RETRIEVAL FABRIC
+ ↓
+FUSION
+ ↓
+RERANKING
+ ↓
+CONTEXT OPTIMIZATION
+ ↓
+EVIDENCE LEDGER
+ ↓
+EVIDENCE DELTA
+ ↓
+DETERMINISTIC VERIFIER
+ │
+ ├────────────── sufficient ──────────────┐
+ │                                        │
+ │                                        ▼
+ │                              GROUNDED GENERATOR
+ │                                        │
+ │                                        ▼
+ │                              ANSWER + CITATIONS
+ │                              + CONFIDENCE + TRACE
+ │
+ └──────────── insufficient
+                 ↓
+        ADAPTIVE CONTROLLER
+                 ↓
+          NEXT BEST ACTION
+                 ↓
+           POLICY ENGINE
+                 ↓
+            ACTION GATE
+                 ↓
+          RETRIEVAL FABRIC
+
+
+============================================================
+CRITICAL ARCHITECTURAL BOUNDARIES
+============================================================
+
+Boundary 1:
+
+External request
+→ API Gateway
+
+
+Boundary 2:
+
+Request
+→ Query Normalizer
+
+
+Boundary 3:
+
+Reasoning
+→ Policy Engine
+
+
+Boundary 4:
+
+Authorized action
+→ Retrieval Fabric
+
+
+Boundary 5:
+
+Retrieved information
+→ Evidence Ledger
+
+
+Boundary 6:
+
+Evidence
+→ Deterministic Verifier
+
+
+Boundary 7:
+
+Verified evidence
+→ Grounded Generator
+
+
+Boundary 8:
+
+Final response
+→ Answer + Citations + Confidence + Trace
+
+
+============================================================
+DO NOT VIOLATE THESE RULES
+============================================================
+
+1. Do not turn this into a generic chatbot.
+
+2. Do not let an LLM directly execute arbitrary tools.
+
+3. Do not bypass the Policy Engine.
+
+4. Do not bypass the Action Gate.
+
+5. Do not give the generator direct corpus access.
+
+6. Do not hide retrieval state inside an agent.
+
+7. Do not discard provenance.
+
+8. Do not silently resolve conflicting evidence.
+
+9. Do not ignore temporal validity.
+
+10. Do not claim adaptive retrieval until the system actually changes retrieval behavior based on evidence state.
+
+11. Do not implement every retrieval algorithm before benchmarking the simpler ones.
+
+12. Do not hard-code one embedding model into retrieval logic.
+
+13. Do not use Qwen embeddings.
+
+14. Do not use Chinese-origin embedding models.
+
+15. Do not introduce unnecessary microservices.
+
+16. Do not build the entire frontend before the backend works.
+
+17. Do not create fake implementations for future features.
+
+18. Do not optimize for technology count.
+
+19. Do not optimize for architecture diagrams.
+
+20. Optimize for experimentally measurable improvement.
+
+
+============================================================
+FIRST TASK
+============================================================
+
+START CODING NOW.
+
+Do not ask me a long sequence of architecture questions.
+
+Make reasonable reversible decisions.
+
+If something is ambiguous:
+
+1. choose the simplest reversible implementation
+2. document the decision in docs/decisions/
+3. continue coding
+
+Do not stop implementation because a non-critical detail is unspecified.
+
+
+============================================================
+FIRST IMPLEMENTATION ORDER
+============================================================
+
+STEP 1:
+
+Create repository structure.
+
+
+STEP 2:
+
+Create configuration system.
+
+
+STEP 3:
+
+Create Pydantic domain models.
+
+
+STEP 4:
+
+Create SQLAlchemy models.
+
+
+STEP 5:
+
+Create database migrations.
+
+
+STEP 6:
+
+Create Qdrant integration.
+
+
+STEP 7:
+
+Create embedding interface and Voyage-4-large adapter.
+
+
+STEP 8:
+
+Create Docling ingestion pipeline.
+
+
+STEP 9:
+
+Create structured document representation.
+
+
+STEP 10:
+
+Create RecursiveChunker.
+
+
+STEP 11:
+
+Create BM25 retriever.
+
+
+STEP 12:
+
+Create DenseRetriever.
+
+
+STEP 13:
+
+Create HybridRetriever with RRF.
+
+
+STEP 14:
+
+Create Reranker interface and initial implementation.
+
+
+STEP 15:
+
+Create EvidenceItem / EvidencePacket.
+
+
+STEP 16:
+
+Create ContextOptimizer.
+
+
+STEP 17:
+
+Create LLMProvider abstraction.
+
+
+STEP 18:
+
+Create grounded generation.
+
+
+STEP 19:
+
+Create provenance-aware citations.
+
+
+STEP 20:
+
+Create trace system.
+
+
+STEP 21:
+
+Create CLI.
+
+
+STEP 22:
+
+Create API endpoints.
+
+
+STEP 23:
+
+Create integration tests.
+
+
+STEP 24:
+
+Run the complete vertical slice.
+
+
+============================================================
+PHASE 1 DEFINITION OF DONE
+============================================================
+
+I must be able to run:
+
+make dev
+
+
+Then:
+
+arip ingest ./sample_data
+
+
+Then:
+
+arip query "What is the main conclusion of the document?"
+
+
+And receive:
+
+- answer
+- citations
+- source spans
+- source document
+- page number where available
+- retrieval results
+- retrieval scores
+- reranker scores
+- latency breakdown
+- trace ID
+- confidence
+
+
+The trace must show:
+
+QUERY
+→ NORMALIZE
+→ EMBEDDING
+→ BM25
+→ DENSE
+→ FUSION
+→ RERANKING
+→ CONTEXT OPTIMIZATION
+→ GENERATION
+
+
+Run:
+
+make test
+
+
+All Phase 1 tests must pass.
+
+
+============================================================
+FINAL ENGINEERING PRINCIPLE
+============================================================
+
+Build the smallest working system that can experimentally evolve into the complete Adaptive Retrieval Intelligence Platform.
+
+The architecture must support the full future system from day one.
+
+But implementation must proceed incrementally.
+
+Do not create fake agents.
+
+Do not create fake adaptive behavior.
+
+Do not create fake metrics.
+
+Do not create fake retrieval strategies.
+
+Every capability must either:
+
+1. actually work,
+2. have a clean interface for future implementation,
+3. or be explicitly marked as not yet implemented.
+
+
+The final goal is not merely:
+
+"Ask questions over documents."
+
+The final goal is:
+
+A system that can reason about HOW it should retrieve information, enforce deterministic boundaries around that reasoning, measure whether retrieval actually produced useful evidence, recover when evidence is insufficient, verify the evidence independently, and continuously learn from retrieval experiments which strategies work best under which conditions.
+
+START IMPLEMENTATION NOW.
+
+
+PHASE 0
+Foundation
+        ↓
+PHASE 1
+Strong RAG baseline
+        ↓
+PHASE 2
+Retrieval Laboratory
+        ↓
+PHASE 3
+Knowledge + Provenance
+        ↓
+PHASE 4
+Fast / Adaptive / Deep Controllers
+        ↓
+PHASE 5
+Policy Engine + Action Gate
+        ↓
+PHASE 6
+Evidence Ledger
+        ↓
+PHASE 7
+Evidence-Delta Adaptive Retrieval
+        ↓
+PHASE 8
+Temporal + Graph + Conflict Reasoning
+        ↓
+PHASE 9
+Advanced Retrieval Research
+        ↓
+PHASE 10
+Learned Retrieval Policy
+        ↓
+PHASE 11
+Production System
