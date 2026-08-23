@@ -19,6 +19,10 @@ def test_document_orm_roundtrip(db_session):
         title="Test Doc",
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
         updated_at=datetime(2026, 1, 1, tzinfo=UTC),
+        # Distinct from created_at/updated_at on purpose: those describe
+        # the source, this describes when ARIP took its copy.
+        ingested_at=datetime(2026, 8, 23, tzinfo=UTC),
+        parser_version="markdown/1",
         version="1",
         content_hash="abc123",
         tenant_id="acme",
@@ -31,3 +35,5 @@ def test_document_orm_roundtrip(db_session):
     assert fetched is not None
     assert fetched.filename == "a.pdf"
     assert fetched.permissions == ["read_documents"]
+    assert fetched.ingested_at.year == 2026
+    assert fetched.parser_version == "markdown/1"

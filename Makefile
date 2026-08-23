@@ -1,4 +1,4 @@
-.PHONY: dev test lint fmt migrate api cli docker-up docker-down clean
+.PHONY: dev test lint fmt migrate api cli slice bench docker-up docker-down clean
 
 VENV := .venv
 PY := $(VENV)/bin/python
@@ -19,7 +19,7 @@ test:
 
 lint:
 	$(PY) -m ruff check .
-	$(PY) -m mypy core storage retrieval ingestion agents models apps
+	$(PY) -m mypy core storage retrieval ingestion agents learning models apps evaluation
 
 fmt:
 	$(PY) -m ruff check --fix .
@@ -31,6 +31,25 @@ migrate:
 api:
 	$(PY) -m uvicorn apps.api.main:app --reload
 
+# The Phase 1 definition-of-done run, on providers that need no key, no
+# network, and no Docker. See docs/decisions/006-phase-1-stack.md.
+slice: export VECTOR_STORE=memory
+slice: export EMBEDDING_PROVIDER=hashing
+slice: export RERANKER_PROVIDER=none
+slice: export LLM_PROVIDER=extractive
+slice:
+	$(PY) -m apps.cli.main ingest ./sample_data
+	$(PY) -m apps.cli.main query "What is the main conclusion of the document?"
+
+# The B1-B4 baseline comparison, on the offline stack. Regenerates the
+# committed report. Read the caption before quoting the numbers.
+bench: export VECTOR_STORE=memory
+bench: export EMBEDDING_PROVIDER=hashing
+bench: export RERANKER_PROVIDER=none
+bench: export LLM_PROVIDER=extractive
+bench:
+	$(PY) -m apps.cli.main experiment run --report docs/reports/baselines-sample-corpus.md
+
 cli:
 	$(PY) -m apps.cli.main
 
@@ -41,4 +60,4 @@ docker-down:
 	docker compose down
 
 clean:
-	rm -rf $(VENV) .pytest_cache .ruff_cache .mypy_cache data/arip.db
+	rm -rf $(VENV) .pytest_cache .ruff_cache .mypy_cache data/arip.db data/indexes

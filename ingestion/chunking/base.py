@@ -17,6 +17,21 @@ from core.schemas.enums import ChunkingStrategy
 class Chunker(ABC):
     strategy: ChunkingStrategy
 
+    @property
+    @abstractmethod
+    def version(self) -> str:
+        """Identifier recorded on every chunk this chunker produces.
+
+        Must change whenever the same input would now produce different
+        boundaries — including a change to the token budget or the overlap.
+        Without it, a retrieval regression after a chunking change is
+        indistinguishable from one caused by anything else.
+        """
+
     @abstractmethod
     def chunk(self, document: Document, sections: list[DocumentSection]) -> list[Chunk]:
-        """Split a parsed document into chunks, preserving provenance."""
+        """Split a parsed document into chunks, preserving provenance.
+
+        Every returned chunk's `content` must be the exact substring of the
+        document text delimited by its `char_start`/`char_end`. Citations
+        are checked against that equality."""

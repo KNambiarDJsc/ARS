@@ -21,8 +21,22 @@ class EmbeddingProvider(ABC):
     name: str
     dimension: int
 
+    @property
+    @abstractmethod
+    def version(self) -> str:
+        """Identifier recorded on every chunk this provider embeds.
+
+        Must change whenever the produced vectors would change — model or
+        dimension. This is what lets an index generation be checked for
+        consistency instead of assumed to be consistent.
+        """
+
     @abstractmethod
     async def embed(
         self, texts: list[str], input_type: Literal["document", "query"]
     ) -> list[list[float]]:
-        """Embed a batch of texts and return one vector per input, in order."""
+        """Embed a batch of texts and return one vector per input, in order.
+
+        Order is a hard contract: callers zip the result against their
+        chunk list. A provider that reorders or drops rows silently
+        misattributes every downstream citation."""

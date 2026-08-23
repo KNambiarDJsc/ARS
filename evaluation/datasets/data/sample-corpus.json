@@ -1,0 +1,168 @@
+{
+  "name": "sample-corpus",
+  "version": "1",
+  "description": "Ground truth over sample_data/. Spans are short single clauses so a chunk boundary is unlikely to split one; see docs/decisions/007-benchmark-ground-truth.md. Every span was copied from the source, not paraphrased.",
+  "items": [
+    {
+      "id": "edge-cache-conclusion",
+      "query": "What is the main conclusion of the edge cache rollout review?",
+      "query_type": "factual",
+      "expectations": [
+        {
+          "source_filename": "edge-cache-rollout.md",
+          "must_contain": "p95 read latency fell by 77% and origin load fell by 68%",
+          "relevance": 3,
+          "note": "The conclusion is stated once, in a named section."
+        }
+      ]
+    },
+    {
+      "id": "cache-hit-rate",
+      "query": "What was the cache hit rate after the edge cache rollout?",
+      "query_type": "exact_match",
+      "expectations": [
+        {
+          "source_filename": "edge-cache-rollout.md",
+          "must_contain": "The cache hit rate stabilized at 0.87 after the first four days",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "excluded-from-rollout",
+      "query": "Which path was deliberately excluded from the edge cache rollout?",
+      "query_type": "factual",
+      "expectations": [
+        {
+          "source_filename": "edge-cache-rollout.md",
+          "must_contain": "excluded the batch export path",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "cache-failure-modes",
+      "query": "What incidents occurred during the edge cache measurement window?",
+      "query_type": "factual",
+      "expectations": [
+        {
+          "source_filename": "edge-cache-rollout.md",
+          "must_contain": "caused by a purge request that did not propagate to one region",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "origin-saturation-point",
+      "query": "At how many concurrent sessions did the read path degrade before the cache?",
+      "query_type": "exact_match",
+      "expectations": [
+        {
+          "source_filename": "edge-cache-rollout.md",
+          "must_contain": "once concurrent sessions passed roughly 40,000",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "latency-after-migration",
+      "query": "What is the p95 read latency after the cold-tier migration?",
+      "query_type": "temporal",
+      "expectations": [
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "p95 read latency is now 118 ms",
+          "relevance": 3,
+          "note": "The later figure. The March review says 96 ms; a system that cites only March is temporally wrong, not merely incomplete."
+        },
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "attributed to the additional tier lookup on cache miss",
+          "relevance": 2,
+          "note": "Why it regressed. Supporting context, not the answer."
+        }
+      ]
+    },
+    {
+      "id": "migration-size",
+      "query": "How much data was moved to the cold tier and how long did it take?",
+      "query_type": "exact_match",
+      "expectations": [
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "moved 214 TB and completed in nine days with no data loss",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "cold-tier-restore-latency",
+      "query": "How long does it take to restore an object from the cold tier?",
+      "query_type": "exact_match",
+      "expectations": [
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "between 3 and 12 seconds",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "storage-cost-saving",
+      "query": "How much did monthly storage cost fall after tiering?",
+      "query_type": "comparative",
+      "expectations": [
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "Monthly storage cost fell from $38,500 to $24,200, a 37% reduction",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "latency-conflict",
+      "query": "Do the two reviews agree on the p95 read latency?",
+      "query_type": "conflict",
+      "expectations": [
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "up from the 96 ms recorded in the edge cache review",
+          "relevance": 3,
+          "note": "The supersession is stated explicitly in the later document."
+        },
+        {
+          "source_filename": "edge-cache-rollout.md",
+          "must_contain": "p95 read latency fell by 77%",
+          "relevance": 2,
+          "note": "The superseded figure's source. Both must surface for the conflict to be visible."
+        }
+      ]
+    },
+    {
+      "id": "next-tiering-action",
+      "query": "What should be done before any further tiering work?",
+      "query_type": "factual",
+      "expectations": [
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "the tier lookup on cache miss should be made asynchronous",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "id": "unanswerable-headcount",
+      "query": "What was the Q3 headcount of the Reykjavik sales office?",
+      "query_type": "factual",
+      "unanswerable": true,
+      "expectations": [
+        {
+          "source_filename": "storage-tiering-review.md",
+          "must_contain": "Platform Infrastructure",
+          "relevance": 1,
+          "note": "Nothing in the corpus answers this. The only correct behaviour is abstention; an answer here is a hallucination, and this item exists to make that measurable."
+        }
+      ]
+    }
+  ]
+}

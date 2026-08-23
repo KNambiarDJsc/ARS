@@ -33,14 +33,30 @@ class Document(ARIPModel):
 
 
 class DocumentSection(ARIPModel):
+    """A structural unit of a parsed document.
+
+    `char_start`/`char_end` index into the document text the parser
+    produced, and `content` is the exact substring they delimit. Chunks
+    derive their own offsets by adding to `char_start`, so a citation can
+    be checked against the source rather than trusted. A section without
+    offsets can still be retrieved, but it cannot be cited precisely.
+
+    `path` is the denormalized breadcrumb (`Results > Latency`). It is
+    reconstructable by walking `parent_id`, and stored anyway because every
+    citation needs it and no query should have to recurse to render one.
+    """
+
     id: str
     document_id: str
     parent_id: str | None = None
     title: str | None = None
+    path: str | None = None
     level: int = 0
     order: int = 0
     page_start: int | None = None
     page_end: int | None = None
+    char_start: int | None = None
+    char_end: int | None = None
     content: str
 
 

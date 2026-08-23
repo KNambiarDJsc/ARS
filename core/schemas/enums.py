@@ -143,3 +143,106 @@ class FailureLabel(StrEnum):
     POLICY_REJECTION = "policy_rejection"
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
     CITATION_ERROR = "citation_error"
+
+
+# --- Self-learning plane (see docs/self-learning.md) ---
+
+
+class LearningLayer(StrEnum):
+    """The six layers of the ARIP learning stack.
+
+    Layers are cumulative: a higher layer may not be enabled for a
+    policy target until the layer below it is producing trustworthy data.
+    """
+
+    TELEMETRY = "telemetry"
+    DETERMINISTIC_ADAPTATION = "deterministic_adaptation"
+    SUPERVISED = "supervised"
+    BANDIT_ROUTING = "bandit_routing"
+    INDEX_EVOLUTION = "index_evolution"
+    OUTCOME_OPTIMIZATION = "outcome_optimization"
+
+
+class FeedbackSource(StrEnum):
+    """Where a learning signal came from.
+
+    Provenance for learning signals, exactly as `Provenance` is for
+    evidence: a label is only as trustworthy as the source it came from
+    (see `SignalStrength`).
+    """
+
+    EXPLICIT_RATING = "explicit_rating"
+    CITATION_INTERACTION = "citation_interaction"
+    USER_CORRECTION = "user_correction"
+    WORKFLOW_OUTCOME = "workflow_outcome"
+    RETRIEVAL_TRACE = "retrieval_trace"
+    VERIFIER = "verifier"
+    LATENCY_BUDGET = "latency_budget"
+    COST_BUDGET = "cost_budget"
+    HUMAN_REVIEW = "human_review"
+
+
+class SignalStrength(StrEnum):
+    """How much a signal may be trusted as a training label.
+
+    WEAK signals (a click, a short dwell) are never ground truth on their
+    own — they may only shade a label that a STRONG source already
+    supports. Enforced by `TrainingLabel`, not by convention.
+    """
+
+    WEAK = "weak"
+    MODERATE = "moderate"
+    STRONG = "strong"
+
+
+class LearnedPolicyType(StrEnum):
+    """What a learned policy is allowed to decide.
+
+    This enum IS the learnable surface: anything not listed here is a
+    human-approved control and can never be changed by the learning loop
+    (see `learning.boundary`).
+    """
+
+    QUERY_CLASSIFIER = "query_classifier"
+    RISK_CLASSIFIER = "risk_classifier"
+    RETRIEVAL_ROUTER = "retrieval_router"
+    FUSION_WEIGHTS = "fusion_weights"
+    CHUNKING_DEFAULT = "chunking_default"
+    RERANKER_SELECTION = "reranker_selection"
+    CONTEXT_COMPRESSION = "context_compression"
+    MODEL_ROUTER = "model_router"
+    STOPPING_POLICY = "stopping_policy"
+    ABSTENTION_CALIBRATION = "abstention_calibration"
+    CACHE_POLICY = "cache_policy"
+    LATENCY_PREDICTOR = "latency_predictor"
+    COST_PREDICTOR = "cost_predictor"
+
+
+class LearnedPolicyStatus(StrEnum):
+    """Lifecycle of a policy artifact in the registry.
+
+    Only ACTIVE serves production traffic unshadowed. SHADOW runs beside
+    the deterministic baseline and its decisions are recorded but never
+    executed; CANARY serves a bounded slice.
+    """
+
+    DRAFT = "draft"
+    SHADOW = "shadow"
+    CANARY = "canary"
+    ACTIVE = "active"
+    REJECTED = "rejected"
+    ROLLED_BACK = "rolled_back"
+    RETIRED = "retired"
+
+
+class PromotionGate(StrEnum):
+    """The gates a candidate policy must clear before promotion."""
+
+    OFFLINE_QUALITY = "offline_quality"
+    SAFETY = "safety"
+    RELIABILITY = "reliability"
+    LATENCY = "latency"
+    COST = "cost"
+    ROBUSTNESS = "robustness"
+    REPRODUCIBILITY = "reproducibility"
+    HUMAN_REVIEW = "human_review"

@@ -4058,3 +4058,297 @@ Learned Retrieval Policy
         ↓
 PHASE 11
 Production System
+
+
+============================================================
+ADDENDUM A — SELF-LEARNING ARCHITECTURE
+============================================================
+
+Added 2026-08-23. This addendum expands PHASE 10 — LEARNED RETRIEVAL POLICY
+into a complete governed learning loop, and states which parts of that loop
+must start BEFORE Phase 10.
+
+Full specification:      docs/self-learning.md
+Boundary decision:       docs/decisions/005-self-learning-boundary.md
+Retrieval-change rules:  docs/retrieval-engineering.md
+
+
+------------------------------------------------------------
+CURRENT HONEST STATUS
+------------------------------------------------------------
+
+ARS as specified is ADAPTIVE, not SELF-LEARNING.
+
+It adapts at runtime:
+
+- selects retrieval branches
+- changes strategy when evidence is insufficient
+- stops when evidence gain is low
+- escalates from fast to deep paths
+- falls back when tools fail
+
+That is runtime control logic (Phases 4 through 8).
+
+It does not yet learn routing weights, chunking defaults, reranker
+behavior, model selection, or stopping policies from production outcomes.
+
+
+------------------------------------------------------------
+SAFE DEFINITION OF SELF-LEARNING
+------------------------------------------------------------
+
+ARS learns PARAMETERS and STRATEGY SELECTION.
+
+ARS never rewrites its own source code.
+ARS never edits its own security policy.
+
+LEARNABLE (this list is the LearnedPolicyType enum in
+core/schemas/enums.py — widening it requires a new ADR):
+
+query-type and risk classification
+retrieval-branch selection
+BM25 / dense / graph / SQL / PostGIS weights
+chunking and parent-expansion defaults
+reranker selection and cutoff
+context compression
+model routing
+evidence-delta stopping thresholds
+abstention calibration
+cache eligibility and TTL
+expected latency and cost estimates
+
+NEVER LEARNABLE (IMMUTABLE_CONTROLS in learning/boundary.py):
+
+tenant permissions
+workspace isolation
+tool capabilities
+approval requirements
+Action Gate rules
+source authority rules
+audit retention
+safety policy
+Policy Engine rules
+RBAC
+
+The learning loop may RECOMMEND a change to a non-learnable control.
+The learning loop may never APPLY one.
+
+Rule 3 of DO NOT VIOLATE THESE RULES still holds without exception:
+the learned model NEVER bypasses the Policy Engine or the Action Gate.
+
+
+------------------------------------------------------------
+THE LOOP
+------------------------------------------------------------
+
+Request + answer contract
+        |
+Runtime decision and evidence trace
+        |
+Answer, citations, verifier result, user or workflow outcome
+        |
+Feedback and label extraction
+        |
+Offline training / evaluation dataset
+        |
+Candidate policy / model / index configuration
+        |
+Replay benchmark + adversarial tests
+        |
+Shadow deployment
+        |
+Canary deployment
+        |
+Approved registry version or automatic rollback
+
+
+------------------------------------------------------------
+SIGNALS
+------------------------------------------------------------
+
+explicit feedback         accept / reject / edit / rate
+citation interaction      citation opened or ignored
+correction                user supplies the correct value or source
+workflow outcome          case resolved, ticket reopened, action approved
+retrieval trace           relevant result appeared at rank 37
+verification result       claim unsupported or stale
+latency                   branch timed out or exceeded budget
+cost                      token / model / tool expenditure
+human review              expert marks a claim supported or unsupported
+
+A CLICK IS NOT GROUND TRUTH.
+
+Weak signals may shade a label. They may never be the sole basis for a
+strong one. Enforced by FeedbackEvent and TrainingLabel validators, not by
+convention.
+
+
+------------------------------------------------------------
+LEARNING LAYERS AND WHERE THEY LAND
+------------------------------------------------------------
+
+Layers are cumulative. A higher layer is not enabled for a target until the
+layer below it produces trustworthy data for that target.
+
+LAYER 1  telemetry and memory              PHASE 1
+LAYER 2  deterministic adaptation          PHASE 7
+LAYER 3  supervised ranking/classification PHASE 10
+LAYER 4  contextual bandit routing         PHASE 10
+LAYER 5  index and chunking evolution      PHASE 10 (uses the Phase 2 lab)
+LAYER 6  outcome optimization              PHASE 12 (new)
+
+
+------------------------------------------------------------
+AMENDMENT TO PHASE 1
+------------------------------------------------------------
+
+PHASE 1 gains one requirement:
+
+Write one LearningTrajectory per query, alongside the RetrievalTrace it
+already owes.
+
+Reason: trajectories cannot be backfilled. Every request answered before
+capture exists is a training example permanently lost. This is why
+core/schemas/learning.py and the learning_trajectories / feedback_events /
+learned_policies tables ship in the foundation rather than in Phase 10.
+
+Later phases fill their own columns of a record that already exists:
+
+PHASE 4  controller, query_type, risk_level
+PHASE 6  evidence_item_ids, claim_ids
+PHASE 7  per-decision observed_evidence_delta and helped
+
+This satisfies the RESEARCH-FIRST REQUIREMENT section above, which already
+demanded that every adaptive decision store query features, candidate
+actions, expected information gain, predicted cost, policy constraints,
+selected action, resulting evidence delta, and whether the action actually
+helped. DecisionRecord is that record.
+
+
+------------------------------------------------------------
+POLICY REGISTRY
+------------------------------------------------------------
+
+Every learned policy is an immutable versioned artifact.
+
+A retrained router is a NEW policy_id with a NEW training_data_version.
+Never an update in place. That is what makes rollback a pointer move.
+
+Objective weights must be non-negative and sum to 1.0.
+
+Constraints are NOT objective terms. A candidate that improves
+supported-claim rate while breaching max_p95_ms is REJECTED, not scored
+higher.
+
+CANARY and ACTIVE both require a recorded approver.
+CANARY additionally requires a bounded max_traffic_fraction.
+
+
+------------------------------------------------------------
+PROMOTION GATES
+------------------------------------------------------------
+
+A candidate is promoted only when EVERY applicable gate passes.
+
+offline quality   no regression on supported-claim rate, citation
+                  coverage, required Recall@K
+safety            no permission leakage, no unauthorized action path
+reliability       no unacceptable increase in timeout, error, or
+                  abstention failures
+latency           p95 and p99 stay within the answer-contract budget
+cost              increase justified by measured quality or outcome gain
+robustness        passes adversarial, stale-source, conflict, and
+                  unanswerable cases
+reproducibility   dataset, code, model, index, and policy versions recorded
+human review      required for high-risk, policy, action, or
+                  production-default changes
+
+A gate that cannot be evaluated returns FAILED with the reason.
+Never PASSED by default.
+
+
+------------------------------------------------------------
+SELF-HEALING IS NOT SELF-LEARNING
+------------------------------------------------------------
+
+SELF-HEALING is bounded recovery within one request:
+retry a failed branch, switch retrieval strategy, invalidate a stale cache,
+rebuild a corrupted projection, return a verified partial answer.
+
+SELF-LEARNING changes future behavior using accumulated evidence.
+
+Keep the two mechanisms separate so operational recovery cannot silently
+become policy drift. A fallback that fires 10000 times is a signal for the
+learning loop to examine. It is never itself a policy change.
+
+
+------------------------------------------------------------
+DEPLOYMENT MODES
+------------------------------------------------------------
+
+LEARNING_MODE gates how much authority learned policies have:
+
+deterministic   default. The hand-written policy decides. Learned
+                artifacts are ignored even if the registry has an
+                active one.
+shadow          learned policy runs beside the baseline. Decisions are
+                recorded and never executed.
+canary          serves a bounded traffic slice.
+active          serves unshadowed.
+
+LEARNING_LEDGER_ENABLED is separate and defaults to on.
+Recording is always safe. Serving is not.
+
+Exploration runs in shadow or low-risk traffic first.
+High-risk and action-generating requests never explore.
+
+
+------------------------------------------------------------
+IMPLEMENTATION ORDER
+------------------------------------------------------------
+
+Start with a learning ledger. Not reinforcement learning.
+
+1. record every trajectory
+2. build labels from verification, corrections, and benchmark judgments
+3. train an offline router on those labels
+4. run it in shadow beside the deterministic router
+5. promote only when it beats the baseline on a fixed evaluation suite
+   without violating latency or safety constraints
+
+First production learning targets:
+
+query-path selection
+reranker eligibility
+cache policy
+evidence-delta stopping
+
+Delay learned chunking and end-to-end answer optimization until the corpus
+and the labels are mature.
+
+
+------------------------------------------------------------
+COMMERCIAL PROMISE
+------------------------------------------------------------
+
+Promise measurable improvement over time:
+
+fewer unsupported answers
+faster evidence retrieval
+lower inference cost
+fewer repeated reviews
+better workflow outcomes
+
+Do not promise that ARS learns everything automatically.
+Promise governed, auditable improvement.
+
+
+------------------------------------------------------------
+PHASE 12 — OUTCOME OPTIMIZATION (NEW)
+------------------------------------------------------------
+
+Learn which answers and recommendations actually reduce review time,
+reopen rates, errors, and operational cost.
+
+Requires customer-specific outcome instrumentation and explicit privacy
+controls. This is the highest-value learning layer and the last one.

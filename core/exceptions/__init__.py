@@ -57,3 +57,11 @@ class IndexGenerationError(ARIPError):
 
 class DocumentParsingError(ARIPError):
     """Document parsing/ingestion failed."""
+
+
+class ProviderError(ARIPError):
+    """An external model/embedding/rerank provider failed or returned a
+    response we could not interpret.
+
+    Distinct from `ConfigurationError` (missing key, unknown provider name),
+    which is the caller getting it wrong rather than the provider."""
